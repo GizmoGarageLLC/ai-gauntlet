@@ -48,6 +48,7 @@ PLATES={
  "plate1a_dark_bracer_top":[("bracer_top","+X")],
  "plate1b_dark_bracer_bottom":[("bracer_bottom","end")],
  "plate2_dark_hand_and_fingers":[("hand_shell","up")]+[(f"{f}_ring","end") for f in ("index","middle","ring","pinky")],
+ "plate4_dark_rings_only":[(f"{f}_ring","end") for f in ("index","middle","ring","pinky")],
  "plate3_gold_accents":[("pod_backplate","up"),("pod_tail_cap","-X"),("bay_cap","-X"),("wrist_link","flip")]+
    [(f"{f}_yoke","flip") for f in ("index","middle","ring","pinky")],
 }

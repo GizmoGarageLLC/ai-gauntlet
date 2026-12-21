@@ -292,7 +292,7 @@ FINGER_RING_T = 1.6
 # finger can still curl at the knuckle and splay sideways.
 RING_BAND_W = 7.0           # ring width along the finger
 RING_BAND_T = 2.0           # ring wall
-RING_CLEAR = 0.4            # radial slip clearance over the finger (raise if it won't pass the middle knuckle)
+RING_CLEAR = 1.4            # radial slip clearance over the finger (+1 mm 2026-12-21: rings were too tight)
 RING_PAST_CREASE = 0.4      # ring centre sits this fraction of the base phalanx past the palm crease
 RING_STRAP_W = 5.6          # strap width (matches the centre hinge knuckle)
 RING_EDGE_R = 0.95          # comfort-fit rounding of the ring's edges (< RING_BAND_T / 2)
