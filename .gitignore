@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# firmware secrets (never commit)
+firmware/gauntlet_main/main/secrets.h
+firmware/pc_dongle/pc_dongle/config.h
