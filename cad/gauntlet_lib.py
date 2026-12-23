@@ -14,7 +14,8 @@ Fabric-free, fully 3D-printable gauntlet:
   * pod_backplate  - closes the jewel setting from below, presses the board up,
                      locates a 20 mm speaker
   * <finger>_yoke  - swivel that lets each finger splay sideways
-  * <finger>_ring  - slide-on finger ring, hinged to its yoke (curl at the knuckle)
+  * <finger>_link  - strap pinned to the yoke at one end and to the ring at the other
+  * <finger>_ring  - slide-on finger ring with its own hinge ears (same joint as the yoke)
 
 GLOBAL ASSEMBLY FRAME (right arm, palm down):
   +X  along the forearm toward the fingers (wrist end of bracer at X = WRIST_END_X)
@@ -34,6 +35,7 @@ from build123d import (
     Align,
     Axis,
     Box,
+    Circle,
     Cone,
     Cylinder,
     Ellipse,
@@ -288,15 +290,17 @@ FINGER_T = 2.2
 FINGER_RING_W = 5.0
 FINGER_RING_T = 1.6
 # Slide-on finger rings (replace the old per-joint shields). Each ring is a closed band
-# around the base phalanx, tied to its splay yoke by a dorsal strap + hinge knuckle so the
-# finger can still curl at the knuckle and splay sideways.
+# around the base phalanx with a pair of hinge ears on its crown. A separate dorsal link pins
+# into the yoke at the knuckle and into those ears at the ring (same hinge at both ends), so
+# the ring can tilt to stay square to the finger as it curls.
 RING_BAND_W = 7.0           # ring width along the finger
 RING_BAND_T = 2.0           # ring wall
 RING_CLEAR = 1.4            # radial slip clearance over the finger (+1 mm 2026-12-21: rings were too tight)
 RING_PAST_CREASE = 0.4      # ring centre sits this fraction of the base phalanx past the palm crease
-RING_STRAP_W = 5.6          # strap width (matches the centre hinge knuckle)
+RING_STRAP_W = 5.6          # link width (sits between the 6.4 mm hinge ears at both ends)
+RING_HINGE_GAP = 0.6        # link knuckle <-> ring band at the ring-end hinge
 RING_EDGE_R = 0.95          # comfort-fit rounding of the ring's edges (< RING_BAND_T / 2)
-RING_STRAP_R = 1.0          # rounding of the strap's long edges
+LINK_EDGE = 0.5             # chamfer on the link's side edges (it prints lying on its side)
 KNUCKLE_LIFT = 1.5          # knuckles stand a little proud of the back-of-hand line
 FINGER_SPACING = HAND_WIDTH / 4.0
 FINGER_Y = {"index": -1.5 * FINGER_SPACING, "middle": -0.5 * FINGER_SPACING,
@@ -858,7 +862,7 @@ def make_pod_backplate():
 # Digit armour, built in a DIGIT-LOCAL frame: origin = splay pivot on the knuckle line,
 # +X along the digit, +Z dorsal, skin line at z = 0. Placed with digit_pose().
 # ---------------------------------------------------------------------------
-SEGMENT_NAMES = {"finger": ("ring",), "thumb": ("prox", "tip")}
+SEGMENT_NAMES = {"finger": ("link", "ring"), "thumb": ("prox", "tip")}
 
 
 def _segments_of(name: str):
@@ -944,9 +948,27 @@ def ring_centre_x(name: str) -> float:
     return crease + RING_PAST_CREASE * bottom * IN
 
 
+def finger_hinges(name: str):
+    """Digit-local (x, z) of the finger's two hinges: link <-> yoke, then link <-> ring."""
+    x_ring = ring_centre_x(name) - RING_BAND_W / 2 - RING_HINGE_GAP - FINGER_KN_R
+    return [(YOKE_REACH, FINGER_KN_R), (x_ring, RING_CLEAR + FINGER_KN_R)]
+
+
+def make_finger_link(name: str):
+    """Dorsal link: a bar with a centre hinge knuckle at each end (yoke end, ring end)."""
+    (xa, za), (xb, zb) = finger_hinges(name)
+    z_lo, z_hi = RING_CLEAR, RING_CLEAR + FINGER_T
+    face = Plane.XZ * (Pos(xa, za) * Circle(FINGER_KN_R) + Pos(xb, zb) * Circle(FINGER_KN_R)
+                       + Pos((xa + xb) / 2, (z_lo + z_hi) / 2) * Rectangle(xb - xa, z_hi - z_lo))
+    link = extrude(face, amount=RING_STRAP_W / 2, both=True)
+    sides = link.faces().filter_by(Axis.Y)
+    link = chamfer(sides.edges(), LINK_EDGE)
+    return link - _y_pin(xa, za) - _y_pin(xb, zb)
+
+
 def make_finger_ring(name: str):
-    """Slide-on finger ring tied to the yoke: closed band round the base phalanx, a dorsal
-    strap back to a centre hinge knuckle that pins between the yoke's knuckle pair."""
+    """Slide-on finger ring: closed comfort-fit band round the base phalanx, with a pair of
+    hinge ears on its crown (same spacing and pin as the yoke) that take the link's knuckle."""
     r = FINGER_R[name][0]
     ri = r + RING_CLEAR
     ro = ri + RING_BAND_T
@@ -956,27 +978,33 @@ def make_finger_ring(name: str):
     # edges inside or out)
     prof = Plane.XZ * Pos((ri + ro) / 2, RING_BAND_W / 2) * RectangleRounded(
         RING_BAND_T, RING_BAND_W, RING_EDGE_R)
-    band = Pos(x0, 0, -r) * Rot(0, 90, 0) * revolve(prof, Axis.Z, 360)
-    hx = YOKE_REACH
-    # strap: rounded-edge bar from the hinge knuckle along the back of the finger into the
-    # band's crown (underside flush with the top of the bore)
-    z_lo, z_hi = RING_CLEAR, RING_CLEAR + FINGER_T
-    strap_sec = Plane.YZ.offset(hx) * Pos(0, (z_lo + z_hi) / 2) * RectangleRounded(
-        RING_STRAP_W, z_hi - z_lo, RING_STRAP_R)
-    strap = extrude(strap_sec, amount=xc - hx)
-    knuckle = Pos(hx, 0, FINGER_KN_R) * Rot(90, 0, 0) * Cylinder(FINGER_KN_R, RING_STRAP_W)
-    ring = band + strap + knuckle
+    ring = Pos(x0, 0, -r) * Rot(0, 90, 0) * revolve(prof, Axis.Z, 360)
+    # ears: round hinge eye blended down onto the band with a gentle ramp (prints without
+    # supports standing on the ring's front face)
+    hx, hz = finger_hinges(name)[1]
+    t = math.radians(20.0)                       # ramp tangent point on the eye
+    x_toe = xc + RING_BAND_W / 2 - 1.5
+    z_base = -4.0                                # buried in the band / trimmed by the bore
+    side = Polygon((hx - FINGER_KN_R, z_base), (hx - FINGER_KN_R, hz), (hx, hz),
+                   (hx + FINGER_KN_R * math.sin(t), hz + FINGER_KN_R * math.cos(t)),
+                   (x_toe, 0.0), (x_toe, z_base), align=None)
+    ear_face = Plane.XZ * (side + Pos(hx, hz) * Circle(FINGER_KN_R))
+    for s in (-1, 1):
+        ear = Pos(0, s * 5.4, 0) * extrude(ear_face, amount=2.2, both=True)
+        ring += ear
     # keep the finger's own space clear, then the hinge pin
     ring -= Pos(x0 - 30.0, 0, -r) * Rot(0, 90, 0) * Cylinder(ri, RING_BAND_W + 60.0,
                                                              align=(Align.CENTER, Align.CENTER, Align.MIN))
-    ring -= _y_pin(hx, FINGER_KN_R)
+    ring -= _y_pin(hx, hz)
     return ring
 
 
 def make_digit_segment(name: str, which: str):
-    """Digit part in digit-local coordinates. which: 'yoke', 'ring', or (thumb) 'prox' / 'tip'."""
+    """Digit part in digit-local coordinates. which: 'yoke', 'link', 'ring', or (thumb) 'prox' / 'tip'."""
     if which == "yoke":
         return make_digit_yoke(name)
+    if which == "link":
+        return make_finger_link(name)
     if which == "ring":
         return make_finger_ring(name)
     segs = _segments_of(name)

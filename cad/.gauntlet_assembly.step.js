@@ -10,16 +10,20 @@ const DATA = {
     "hand_shell": "#o1.6",
     "pod_backplate": "#o1.7",
     "index_yoke": "#o1.8",
-    "index_ring": "#o1.9",
-    "middle_yoke": "#o1.10",
-    "middle_ring": "#o1.11",
-    "ring_yoke": "#o1.12",
-    "ring_ring": "#o1.13",
-    "pinky_yoke": "#o1.14",
-    "pinky_ring": "#o1.15",
-    "ref_display": "#o1.16",
-    "ref_dongle": "#o1.17",
-    "ref_power_bank": "#o1.18"
+    "index_link": "#o1.9",
+    "index_ring": "#o1.10",
+    "middle_yoke": "#o1.11",
+    "middle_link": "#o1.12",
+    "middle_ring": "#o1.13",
+    "ring_yoke": "#o1.14",
+    "ring_link": "#o1.15",
+    "ring_ring": "#o1.16",
+    "pinky_yoke": "#o1.17",
+    "pinky_link": "#o1.18",
+    "pinky_ring": "#o1.19",
+    "ref_display": "#o1.20",
+    "ref_dongle": "#o1.21",
+    "ref_power_bank": "#o1.22"
   },
   "pivotA": [
     -17.0,
@@ -55,6 +59,7 @@ const DATA = {
       ],
       "bakedSplayDeg": -9.0,
       "segments": [
+        "link",
         "ring"
       ],
       "joints": [
@@ -68,7 +73,21 @@ const DATA = {
             0.1564,
             0.9877,
             0.0
-          ]
+          ],
+          "share": 0.6
+        },
+        {
+          "origin": [
+            102.7923,
+            -34.695,
+            24.8471
+          ],
+          "axis": [
+            0.1564,
+            0.9877,
+            0.0
+          ],
+          "share": 0.4
         }
       ]
     },
@@ -85,6 +104,7 @@ const DATA = {
       ],
       "bakedSplayDeg": -3.0,
       "segments": [
+        "link",
         "ring"
       ],
       "joints": [
@@ -98,7 +118,21 @@ const DATA = {
             0.0523,
             0.9986,
             0.0
-          ]
+          ],
+          "share": 0.6
+        },
+        {
+          "origin": [
+            110.0976,
+            -11.7803,
+            29.8906
+          ],
+          "axis": [
+            0.0523,
+            0.9986,
+            0.0
+          ],
+          "share": 0.4
         }
       ]
     },
@@ -115,6 +149,7 @@ const DATA = {
       ],
       "bakedSplayDeg": 3.0,
       "segments": [
+        "link",
         "ring"
       ],
       "joints": [
@@ -128,7 +163,21 @@ const DATA = {
             -0.0523,
             0.9986,
             0.0
-          ]
+          ],
+          "share": 0.6
+        },
+        {
+          "origin": [
+            107.083,
+            11.7271,
+            29.8906
+          ],
+          "axis": [
+            -0.0523,
+            0.9986,
+            0.0
+          ],
+          "share": 0.4
         }
       ]
     },
@@ -145,6 +194,7 @@ const DATA = {
       ],
       "bakedSplayDeg": 9.0,
       "segments": [
+        "link",
         "ring"
       ],
       "joints": [
@@ -158,7 +208,21 @@ const DATA = {
             -0.1564,
             0.9877,
             0.0
-          ]
+          ],
+          "share": 0.6
+        },
+        {
+          "origin": [
+            93.8134,
+            34.2232,
+            24.8471
+          ],
+          "axis": [
+            -0.1564,
+            0.9877,
+            0.0
+          ],
+          "share": 0.4
         }
       ]
     }
@@ -211,7 +275,7 @@ export default {
     parameters: {
       finger_curl_deg: {
         type: "number", label: "Finger curl", unit: "deg", min: 0, max: 80, step: 1, default: 0,
-        description: "Curls each finger ring about its hinge on the splay yoke - 0 = straight, 80 = fist."
+        description: "Curls each finger, shared between the hinge at the yoke and the hinge at the ring - 0 = straight, 80 = fist."
       },
       finger_spread: {
         type: "number", label: "Finger spread", min: 0, max: 2, step: 0.05, default: 1,
@@ -255,7 +319,7 @@ export default {
         // distal joints first, then proximal, then splay / wrist / forearm (forward kinematics)
         const curls = [];
         for (let j = k; j >= 0; j -= 1) {
-          curls.push(rot(f.joints[j].origin, f.joints[j].axis, p.curl));
+          curls.push(rot(f.joints[j].origin, f.joints[j].axis, p.curl * f.joints[j].share));
         }
         fx.transform(`${name}_${seg}`, { transforms: [...curls, ...splay, ...wristHand, ...open] });
       });

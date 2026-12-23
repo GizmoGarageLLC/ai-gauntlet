@@ -32,17 +32,21 @@ def r3(v):
     return [round(float(v.X), 4), round(float(v.Y), 4), round(float(v.Z), 4)]
 
 
+# how a finger's curl divides between the yoke-end and ring-end hinges (approximate)
+CURL_SHARE = (0.6, 0.4)
+
 hand = Pos(*g.HAND_ORIGIN)
 fingers = {}
 for name in g.FINGER_NAMES:
     pose = hand * g.digit_pose(name)
     origin = pt(pose, 0, 0, 0)
-    xs = g.digit_joints(name)
+    hinges = g.finger_hinges(name)   # link <-> yoke, link <-> ring
     joints = []
     for k in range(len(g._segments_of(name))):
-        p = pt(pose, xs[k], 0, g.FINGER_KN_R)
-        q = pt(pose, xs[k], 1, g.FINGER_KN_R)
-        joints.append({"origin": r3(p), "axis": r3(q - p)})
+        hx, hz = hinges[k]
+        p = pt(pose, hx, 0, hz)
+        q = pt(pose, hx, 1, hz)
+        joints.append({"origin": r3(p), "axis": r3(q - p), "share": CURL_SHARE[k]})
     z1 = pt(pose, 0, 0, 1)
     fingers[name] = {
         "splayOrigin": r3(origin),
@@ -112,7 +116,7 @@ export default {
     parameters: {
       finger_curl_deg: {
         type: "number", label: "Finger curl", unit: "deg", min: 0, max: 80, step: 1, default: 0,
-        description: "Curls each finger ring about its hinge on the splay yoke - 0 = straight, 80 = fist."
+        description: "Curls each finger, shared between the hinge at the yoke and the hinge at the ring - 0 = straight, 80 = fist."
       },
       finger_spread: {
         type: "number", label: "Finger spread", min: 0, max: 2, step: 0.05, default: 1,
@@ -156,7 +160,7 @@ export default {
         // distal joints first, then proximal, then splay / wrist / forearm (forward kinematics)
         const curls = [];
         for (let j = k; j >= 0; j -= 1) {
-          curls.push(rot(f.joints[j].origin, f.joints[j].axis, p.curl));
+          curls.push(rot(f.joints[j].origin, f.joints[j].axis, p.curl * f.joints[j].share));
         }
         fx.transform(`${name}_${seg}`, { transforms: [...curls, ...splay, ...wristHand, ...open] });
       });

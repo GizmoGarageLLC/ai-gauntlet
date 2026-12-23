@@ -39,8 +39,8 @@ def gen_step():
     for name in g.FINGER_NAMES:
         pose = hand * g.digit_pose(name)
         asm.add(pose * g.make_digit_segment(name, "yoke"), name, "yoke", color=ACCENT)
-        for i, seg in enumerate(g._segments_of(name)):
-            asm.add(pose * g.make_digit_segment(name, seg), name, seg, color=ARMOUR if i % 2 == 0 else ACCENT)
+        for seg in g._segments_of(name):
+            asm.add(pose * g.make_digit_segment(name, seg), name, seg, color=ARMOUR)
 
     asm.add(hand * g.ref_display_board(), "ref_waveshare_amoled_175", color=SCREEN)
     asm.add(g.ref_hid_dongle(), "ref_esp32s3_pc_dongle", color=SCREEN)

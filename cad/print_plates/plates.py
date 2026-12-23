@@ -4,7 +4,7 @@ from trimesh.transformations import rotation_matrix as R
 from PIL import Image, ImageDraw
 BED=220.0; GAP=8.0
 OUT=os.path.abspath("../print_plates"); os.makedirs(OUT,exist_ok=True)
-O={'up':np.eye(4),'flip':R(np.pi,[1,0,0]),'+X':R(np.pi/2,[0,1,0]),'-X':R(-np.pi/2,[0,1,0])}
+O={'up':np.eye(4),'flip':R(np.pi,[1,0,0]),'+X':R(np.pi/2,[0,1,0]),'-X':R(-np.pi/2,[0,1,0]),'side':R(np.pi/2,[1,0,0])}
 def load(n):
     m=trimesh.load(n+".stl"); bs=[b for b in m.split(only_watertight=False) if b.volume>1]
     return trimesh.util.concatenate(bs) if len(bs)>1 else bs[0]
@@ -44,11 +44,14 @@ def pack(items):
     for n,m,x,y in placed:
         m=m.copy(); m.apply_translation([x+ox,y+oy,0]); out.append((n,m))
     return out
+FINGERS=("index","middle","ring","pinky")
+# rings stand on their front face (hinge ears up); links lie on their side
+RINGS_AND_LINKS=[(f"{f}_ring","+X") for f in FINGERS]+[(f"{f}_link","side") for f in FINGERS]
 PLATES={
  "plate1a_dark_bracer_top":[("bracer_top","+X")],
  "plate1b_dark_bracer_bottom":[("bracer_bottom","end")],
- "plate2_dark_hand_and_fingers":[("hand_shell","up")]+[(f"{f}_ring","end") for f in ("index","middle","ring","pinky")],
- "plate4_dark_rings_only":[(f"{f}_ring","end") for f in ("index","middle","ring","pinky")],
+ "plate2_dark_hand_and_fingers":[("hand_shell","up")]+RINGS_AND_LINKS,
+ "plate4_dark_rings_and_links":RINGS_AND_LINKS,
  "plate3_gold_accents":[("pod_backplate","up"),("pod_tail_cap","-X"),("bay_cap","-X"),("wrist_link","flip")]+
    [(f"{f}_yoke","flip") for f in ("index","middle","ring","pinky")],
 }

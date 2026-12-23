@@ -3,7 +3,7 @@
 A fully 3D-printable, fabric-free gauntlet:
 - a streamlined forearm pod that houses the power bank,
 - an armour plate over the back of the hand with a round 1.75" AMOLED set in it like a jewel,
-- a smooth slide-on ring for each of the four fingers (no thumb piece), each tied to a swivel yoke on the hand plate, so the fingers splay sideways and curl at the knuckle.
+- a smooth slide-on ring for each of the four fingers (no thumb piece), each joined to a swivel yoke on the hand plate by a short link that is hinged at both ends, so the fingers splay sideways and curl at the knuckle.
 - three deep, tool-free snap clasps (wrist end, middle, elbow end) to close the forearm.
 
 It runs a voice + keyboard AI assistant:
@@ -33,7 +33,7 @@ Open `cad/gauntlet_assembly.step` in CAD Viewer; the `cad/.gauntlet_assembly.ste
 
 | Control | What it moves |
 |---|---|
-| Finger curl (0–80°) | Swings each finger ring about its hinge on the yoke |
+| Finger curl (0–80°) | Curls each finger at its two hinges (yoke end and ring end) |
 | Finger spread (0–2) | Swings the fingers sideways on their swivel yokes (1 = as modelled) |
 | Wrist bend (±40°) | Bends the hand at the two-pivot wrist link |
 | Open forearm (0–70°) | Swings the top shell open on its hinge, carrying the pod and hand |
@@ -54,7 +54,7 @@ Every motion uses the real hinge axes computed from the CAD source. If you chang
 | 4 | M3 × 16 screws + M3 nyloc nuts | Wrist link pivots. |
 | 4 | M2 × 6 self-tapping screws | Jewel backplate. |
 | 2 | M3 × 10 screws | Pod tail cap (self-tap into the pod). |
-| ~20 cm | 1.75 mm filament | Pins for the 4 ring hinges and 4 splay pivots. Melt or flatten the ends to retain them. |
+| ~20 cm | 1.75 mm filament | Pins for the 8 finger hinges (yoke end and ring end) and 4 splay pivots. Melt or flatten the ends to retain them. |
 | 1 | 7 mm panel-mount momentary push button (normally open) | Physical push-to-talk → GPIO16. |
 | 1 | 3 mm LED + 330 Ω resistor (optional) | Status light → GPIO17. |
 | — | Dupont jumper wires (female) | Button/LED to the board's 8-pin header. |
@@ -77,7 +77,8 @@ Each part has a `.step`, a `.stl` and a `.3mf`. All dimensions are parametric in
 | `pod_backplate` | PETG | Fingers up, supports under the curve. |
 | `wrist_link` | PETG | Lay it on a flat side bar. |
 | `<index/middle/ring/pinky>_yoke` (4 parts) | PETG | Flat side down, no supports. |
-| `<index/middle/ring/pinky>_ring` (4 parts) | PETG | Stand the ring on its front face so the band prints as an upright cylinder and the strap rises straight up from it; no supports. |
+| `<index/middle/ring/pinky>_ring` (4 parts) | PETG | Stand the ring on its front face with the two hinge ears pointing up; no supports. |
+| `<index/middle/ring/pinky>_link` (4 parts) | PETG | Lay it on its flat side so the pin holes are vertical; no supports. |
 
 Suggested settings: 4 walls, 25 % gyroid, 0.2 mm layers (0.12–0.16 for the hand shell).
 
@@ -113,7 +114,7 @@ DIGITS_IN = {          # (tip, middle, bottom)
 
 From these the model places each yoke's hinge over your knuckle (about 20 mm behind the finger crease, set by `MCP_BACK`) and each ring on the base of the finger, just past the palm crease.
 
-Ring size comes from the base value in `FINGER_R` (finger radius, mm) plus `RING_CLEAR` (0.4 mm slip clearance). That gives inner diameters of about 19.4 / 20.0 / 19.0 / 17.0 mm for the index, middle, ring and pinky fingers. The ring has to pass over your middle knuckle, so print `middle_ring` first. If it won't go on, raise `RING_CLEAR`; if it spins loose, lower it. `RING_PAST_CREASE` slides the ring along the finger.
+Ring size comes from the base value in `FINGER_R` (finger radius, mm) plus `RING_CLEAR` (1.4 mm slip clearance). That gives inner diameters of about 21.4 / 22.0 / 21.0 / 19.0 mm for the index, middle, ring and pinky fingers. The ring has to pass over your middle knuckle, so print `middle_ring` first. If it won't go on, raise `RING_CLEAR`; if it spins loose, lower it. `RING_PAST_CREASE` slides the ring along the finger.
 
 Print the cheap `wrist_link` and one finger yoke first and test-fit the `hand_shell` before committing to the big bracer prints.
 
@@ -134,7 +135,8 @@ Print the cheap `wrist_link` and one finger yoke first and test-fit the `hand_sh
    - The case's 8-pin header faces the backplate with about 8 mm of clearance, too little for straight Dupont housings. Use right-angle or low-profile leads.
 6. **Fingers.** For each finger:
    - **Yoke (splay):** set the `_yoke` on top of its tab on the hand plate's front edge. Pin it vertically: this is the splay pivot that lets the finger swing sideways.
-   - **Ring (curl):** put the `_ring`'s hinge knuckle between the yoke's two knuckles and pin it across. The ring then swings down with the finger as it curls.
+   - **Link (curl):** put one end of the `_link` between the yoke's two knuckles and pin it across. The end whose knuckle sits level with the bar's underside goes to the ring; the end whose knuckle hangs below the bar goes to the yoke.
+   - **Ring:** put the link's other end between the ring's two ears and pin it the same way. The ring can then tilt to stay square to the finger as it curls.
    - **Pins:** use a length of 1.75 mm filament for every pin, and melt both ends slightly into a mushroom so it stays in. Slide each finger into its ring.
 7. **Push-to-talk / LED.** Mount the 7 mm button in the hole on the thumb side of the jewel setting; the inside of the wall is spot-faced for the nut. Run Dupont leads to the header (see GPIO below). The optional LED can poke out through the small GPIO slot on the rear-thumb side of the setting, or you can use that slot for your own expansion leads.
 
@@ -240,7 +242,7 @@ How it pairs:
 
 ## 6. Status / caveats
 
-- **CAD:** Generated and checked. All 15 printed parts are single valid solids, and there are no unintended collisions in the assembly. The fingers are shown straight and splayed (`FINGER_SPLAY_DEG`). The clasp snap force and the ring fit haven't been tested, so print a test piece of each first. The only contact is the backplate fingers reaching past the display board's rear components to its PCB, which is by design. Purchased-part sizes come from retail/datasheet figures, so measure your own board and bank and adjust before printing.
+- **CAD:** Generated and checked. All 19 printed parts are single valid solids, and there are no unintended collisions in the assembly. The fingers are shown straight and splayed (`FINGER_SPLAY_DEG`). The clasp snap force and the ring fit haven't been tested, so print a test piece of each first. The only contact is the backplate fingers reaching past the display board's rear components to its PCB, which is by design. Purchased-part sizes come from retail/datasheet figures, so measure your own board and bank and adjust before printing.
 - **Firmware:** The gauntlet code is written against the Waveshare BSP (`waveshare/esp32_s3_touch_amoled_1_75` v3.0.1; its display, audio and I2C calls were checked against the downloaded package headers), ESP-NOW, and ESP-IDF's `esp_hidd` + NimBLE APIs. The dongle sketch's USB HID and ESP-NOW calls were checked against the installed ESP32 Arduino core 3.3.0 headers. Neither program has been **compiled or run on hardware yet**, so expect a short round of compile fixes on first build.
 - **Why not a Logitech receiver?** Logitech Unifying/Bolt receivers run closed, encrypted firmware on a radio the ESP32 doesn't have, so they can't be paired to the gauntlet. The ESP32-S3 stick is the programmable equivalent.
 - **Secrets:** API keys are compiled into the firmware. Keep `secrets.h` private (it's git-ignored), and treat the gauntlet like any device holding a key.
