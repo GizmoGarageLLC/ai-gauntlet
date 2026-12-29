@@ -106,9 +106,11 @@ static void run(char *l)
                net_up() ? "up" : "down", net_ip(), face_fps(), slots_describe(), script_status(),
                b.state_of_charge, b.voltage_mv,
                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
+        motion_status();
         settings_print();
         printf("OK status\n");
     } else if (!strcmp(l, "crash")) { show_crash();
+    } else if (!strcmp(l, "hang")) { abort();                 // records what every task is waiting for, then restarts
     } else if (!strcmp(l, "pair")) { printf(hid_bt_pair() == ESP_OK ? "OK pairing for 2 minutes\n" : "ERR Bluetooth\n");
     } else if (!strcmp(l, "unpair")) { printf(hid_bt_forget() == ESP_OK ? "OK pairings erased\n" : "ERR Bluetooth\n");
     } else if (!strcmp(l, "pubkey")) { jwt_print_public();
@@ -136,7 +138,7 @@ static void run(char *l)
         vTaskDelay(200);
         REG_SET_BIT(LP_SYSTEM_REG_SYS_CTRL_REG, LP_SYSTEM_REG_FORCE_DOWNLOAD_BOOT);
         esp_restart();
-    } else if (l[0]) printf("commands: status set pair unpair pubkey newkey ask say lua stop forget camera mic reboot flash\n");
+    } else if (l[0]) printf("commands: status set pair unpair pubkey newkey ask say lua stop forget camera mic reboot flash hang\n");
 }
 
 static void task(void *arg)

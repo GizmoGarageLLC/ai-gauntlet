@@ -36,6 +36,26 @@ Over USB-C he is a serial port, keyboard and mouse at once. For Bluetooth, tell 
 computer and type the code on his screen; pairing closes after two minutes. Hold BOOT for 1 second to stop everything.
 The `net` commands cover ping, sweep of his own /24, DNS, ports, web, certificates and Wi-Fi survey.
 
+## Conversation
+
+After each answer his agent decides whether to keep listening: a reply that ends in `[listen]` opens the microphone for up to
+8 seconds, without his name or the button. `[quiet]` makes him ignore something that was not meant for him.
+
+Tap the screen or press the AI button while he thinks or speaks to stop him; keep the button held to say something else.
+
+## Gestures and rotation
+
+Tell him what a movement should do; he then shows 1 of 5 to 5 of 5 while you repeat it. Ask him to delete one, or all of them. Up to 12 gestures are matched on the
+device (`gest.c`, dynamic time warping on the gyro and accelerometer). The picture snaps to the nearest quarter turn. If it
+comes up the wrong way, hold him so it looks right and say "this way is up".
+
+## Commands and screenshots from a computer
+
+`computer.run()` types one visible line into a new terminal on whatever he is a keyboard for, and `curl` sends the output back
+over HTTPS. Nothing is installed; Windows, macOS and Linux have `curl`. He listens only while waiting for that one answer, on a
+one-time address, and the typed line pins his key. The computer must be able to reach his Wi-Fi address. The macOS and Linux
+versions are untested.
+
 ## How n8n knows it is him
 
 At first start Gauntley makes a P-256 key pair on the device. He signs an ES256 token, good for two minutes, for each

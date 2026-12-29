@@ -37,7 +37,11 @@ static lua_State *L;
 static uint16_t *s_fb;
 static atomic_int s_pending;              // new script / stop waiting: the current one must end
 #define s_kill (atomic_load(&s_pending) > 0)
-static volatile bool s_running, s_own_button;
+static volatile bool s_running, s_own_button;   // running: a VM exists (perhaps only for script_once)
+static bool s_main;                               // it has a main script
+static QueueHandle_t s_onceq;
+static bool s_in_once;
+static int64_t s_once_end;
 static char s_status[200] = "none";
 static int64_t s_deadline;
 static size_t s_mem;
@@ -299,10 +303,35 @@ static int l_emood(lua_State *l) { face_mood(luaL_checkstring(l, 1)); return 0; 
 // ---------- everything else
 static void check_stop(lua_State *l, lua_Debug *ar)
 {
-    if (!s_kill && esp_timer_get_time() / 1000 <= s_deadline) return;
+    int64_t t = esp_timer_get_time() / 1000;
+    bool late = s_in_once && t > s_once_end;
+    if (!s_kill && t <= s_deadline && !late) return;
     lua_sethook(l, check_stop, LUA_MASKCOUNT, 1);       // from here every step fails, so pcall can't hide it
     if (s_kill) luaL_error(l, "stopped");
+    if (late) luaL_error(l, "a '-- once' block must finish by itself within 5 minutes");
     if (esp_timer_get_time() / 1000 > s_deadline) luaL_error(l, "ran %d s without wait() - use on_tick() or wait()", STUCK_MS / 1000);
+}
+static void fail(const char *m);
+static void pump(lua_State *l)                           // runs what script_once() queued, inside the current script
+{
+    char *code;
+    while (!s_in_once && !s_kill && xQueueReceive(s_onceq, &code, 0) == pdTRUE) {
+        s_in_once = true;
+        s_once_end = esp_timer_get_time() / 1000 + 300000;
+        s_deadline = esp_timer_get_time() / 1000 + STUCK_MS;
+        int top = lua_gettop(l);
+        bool ok = luaL_loadbufferx(l, code, strlen(code), "=script", "t") == LUA_OK && lua_pcall(l, 0, 0, 0) == LUA_OK;
+        free(code);
+        s_in_once = false;
+        pc_close();
+        if (!s_kill) {
+            if (ok) strcpy(s_status, s_main ? "running" : "none");
+            else fail(lua_tostring(l, -1));              // the main script carries on
+        }
+        lua_settop(l, top);
+        lua_sethook(l, check_stop, LUA_MASKCOUNT, 2000);
+        s_deadline = esp_timer_get_time() / 1000 + STUCK_MS;
+    }
 }
 static int l_wait(lua_State *l)
 {
@@ -313,6 +342,7 @@ static int l_wait(lua_State *l)
         ms -= k;
         s_deadline = esp_timer_get_time() / 1000 + STUCK_MS;
         check_stop(l, NULL);
+        pump(l);
     }
     return 0;
 }
@@ -327,7 +357,7 @@ void script_pause(lua_State *l, int ms)
     script_nap(ms);
     check_stop(l, NULL);
 }
-static void ration(lua_State *l)                         // a script can't run up a bill by itself
+void script_ration(lua_State *l)                         // a script can't run up a bill by itself
 {
     static int64_t t[30];
     static int i;
@@ -339,12 +369,13 @@ static void ration(lua_State *l)                         // a script can't run u
 static int l_millis(lua_State *l) { lua_pushinteger(l, esp_timer_get_time() / 1000); return 1; }
 static int l_log(lua_State *l) { ESP_LOGI(TAG, "%s", luaL_tolstring(l, 1, NULL)); return 0; }
 static int l_say(lua_State *l) { brain_say(luaL_checkstring(l, 1)); return 0; }
-static int l_ask(lua_State *l) { const char *q = luaL_checkstring(l, 1); ration(l); brain_ask(q, false); return 0; }
+static int l_ask(lua_State *l) { const char *q = luaL_checkstring(l, 1); script_ration(l); brain_ask(q, false); return 0; }
 static int l_buzz(lua_State *l)
 {
     int ms = luaL_optinteger(l, 1, 150), pct = luaL_optinteger(l, 2, 80);
     ms = ms < 0 ? 0 : ms > 3000 ? 3000 : ms;
     bsp_motor_set_strength(pct < 0 ? 0 : pct > 100 ? 100 : pct);
+    motion_ignore(ms + 300);
     vTaskDelay(pdMS_TO_TICKS(ms));
     bsp_motor_set(false);
     s_deadline = esp_timer_get_time() / 1000 + STUCK_MS;
@@ -368,9 +399,9 @@ static int l_battery(lua_State *l)
 }
 static int l_motion(lua_State *l)
 {
-    float x = 0, y = 0, z = 0;
-    if (bsp_imu_get_accel(&x, &y, &z) != ESP_OK) return luaL_error(l, "motion sensor not answering");
-    lua_pushnumber(l, x); lua_pushnumber(l, y); lua_pushnumber(l, z);
+    float a[3];
+    if (!motion_read(a, NULL)) return luaL_error(l, "motion sensor not answering");
+    for (int i = 0; i < 3; i++) lua_pushnumber(l, a[i]);
     return 3;
 }
 static int l_cshow(lua_State *l)
@@ -385,7 +416,7 @@ static int l_cshow(lua_State *l)
     return 0;
 }
 static int l_chide(lua_State *l) { face_view(VIEW_EYE); cam_close(); return 0; }
-static int l_cask(lua_State *l) { const char *q = luaL_optstring(l, 1, "What do you see?"); ration(l); brain_ask(q, true); return 0; }
+static int l_cask(lua_State *l) { const char *q = luaL_optstring(l, 1, "What do you see?"); script_ration(l); brain_ask(q, true); return 0; }
 static int l_cpresent(lua_State *l) { lua_pushboolean(l, strstr(slots_describe(), "camera") != NULL); return 1; }
 
 static const luaL_Reg F_SCREEN[] = {{"clear", l_clear}, {"rect", l_rect}, {"circle", l_circle}, {"line", l_line}, {"pixel", l_pixel}, {"text", l_text}, {"show", l_show}, {"eye", l_eye}, {"brightness", l_bright}, {0}};
@@ -411,7 +442,6 @@ static void fail(const char *m)
 {
     snprintf(s_status, sizeof(s_status), "error: %.180s", m ? m : "?");
     ESP_LOGW(TAG, "%s", s_status);
-    s_running = false;
 }
 
 static bool call(int nargs)      // function and args are on the stack
@@ -428,7 +458,8 @@ static void shut(void)
 {
     if (L) lua_close(L);
     L = NULL;
-    s_running = s_own_button = false;
+    s_running = s_own_button = s_main = s_in_once = false;
+    pc_close();
     luahid_release();
     pins_release(s_used);
     bsp_motor_set(false);
@@ -450,23 +481,31 @@ static int l_open(lua_State *l)                          // runs protected: out 
     luaL_setfuncs(l, F_G, 0);
     luahid_open(l);
     luanet_open(l);
+    luapc_open(l);
+    luamotion_open(l);
     return 0;
 }
 
-static void begin(const char *code)
+static bool open_vm(void)
 {
     shut();
     slots_scan(true);
     s_mem = 0;
     L = lua_newstate(lalloc, NULL, (unsigned)esp_timer_get_time());
-    if (!L) { fail("out of memory"); return; }
+    if (!L) { fail("out of memory"); return false; }
     lua_sethook(L, check_stop, LUA_MASKCOUNT, 2000);
     memset(s_fb, 0, SCR * SCR * 2);
     lua_pushcfunction(L, l_open);
-    if (!call(0)) { shut(); return; }
+    if (!call(0)) { shut(); return false; }
+    return s_running = true;
+}
+
+static void begin(const char *code)
+{
+    if (!open_vm()) return;
     if (luaL_loadbufferx(L, code, strlen(code), "=script", "t") != LUA_OK) { fail(lua_tostring(L, -1)); shut(); return; }
     strcpy(s_status, "running");
-    s_running = true;
+    s_main = true;
     if (!call(0)) { shut(); return; }
     lua_getglobal(L, "own_button");
     s_own_button = lua_toboolean(L, -1);
@@ -481,6 +520,8 @@ static void task(void *arg)
         if (xQueueReceive(s_q, &e, s_running ? pdMS_TO_TICKS(5) : portMAX_DELAY) == pdTRUE) {
             if (e.type == 'x') {
                 shut();
+                char *c;
+                while (xQueueReceive(s_onceq, &c, 0) == pdTRUE) free(c);
                 atomic_fetch_sub(&s_pending, 1);
                 strcpy(s_status, "none");
                 face_view(VIEW_EYE);
@@ -493,6 +534,8 @@ static void task(void *arg)
                     if (f) { fputs(e.code, f); fclose(f); ESP_LOGI(TAG, "saved as start-up script"); }
                 }
                 free(e.code);
+            } else if (e.type == 'o') {
+                if (s_running || open_vm()) pump(L);
             } else if (s_running) {
                 lua_getglobal(L, e.type == 'b' ? "on_button" : "on_touch");
                 if (!lua_isfunction(L, -1)) { lua_settop(L, 0); continue; }
@@ -512,6 +555,7 @@ static void task(void *arg)
 
 void script_run(const char *lua, bool save)
 {
+    if (!strncmp(lua, "-- once", 7)) { script_once(lua); return; }
     ev_t e = {.type = 'r', .save = save, .code = strdup(lua)};
     if (!e.code) return;
     atomic_fetch_add(&s_pending, 1);                     // ends the current one at its next step
@@ -520,6 +564,14 @@ void script_run(const char *lua, bool save)
         atomic_fetch_sub(&s_pending, 1);
         free(e.code);
     }
+}
+void script_once(const char *lua)
+{
+    char *c = strdup(lua);
+    ev_t e = {.type = 'o'};
+    if (!c) return;
+    if (xQueueSend(s_onceq, &c, 0) != pdTRUE) { free(c); ESP_LOGW(TAG, "too many one-time blocks waiting"); return; }
+    xQueueSend(s_q, &e, 0);                              // wakes the task when no script is running
 }
 void script_stop(bool forget)
 {
@@ -544,7 +596,8 @@ esp_err_t script_start(bool safe)
 {
     s_q = xQueueCreate(16, sizeof(ev_t));
     s_fb = heap_caps_calloc(1, SCR * SCR * 2, MALLOC_CAP_SPIRAM);
-    if (!s_q || !s_fb) return ESP_ERR_NO_MEM;
+    s_onceq = xQueueCreate(4, sizeof(char *));
+    if (!s_q || !s_fb || !s_onceq) return ESP_ERR_NO_MEM;
     esp_vfs_spiffs_conf_t c = {.base_path = "/s", .partition_label = "scripts", .max_files = 3, .format_if_mount_failed = true};
     esp_err_t fs = esp_vfs_spiffs_register(&c);
     if (xTaskCreatePinnedToCore(task, "script", 16384, NULL, 3, NULL, 0) != pdPASS) return ESP_ERR_NO_MEM;

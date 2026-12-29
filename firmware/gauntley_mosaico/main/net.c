@@ -8,6 +8,8 @@
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_wifi.h"
+#include "freertos/semphr.h"
+#include "lwip/sockets.h"
 #include "g.h"
 
 static const char *TAG = "net";
@@ -78,11 +80,34 @@ void net_start(void)
 bool net_up(void) { return s_up; }
 const char *net_ip(void) { return s_ip; }
 
-typedef struct { buf_t *out; chunk_cb cb; esp_http_client_handle_t c; } rx_t;
+typedef struct { buf_t *out; chunk_cb cb; int timeout_ms; } rx_t;
+static SemaphoreHandle_t s_now_lock;
+static esp_http_client_handle_t s_now;                         // the request being waited for
+
+static void hang_up(esp_http_client_handle_t c)
+{
+    int fd = esp_http_client_get_socket(c);
+    if (fd >= 0) shutdown(fd, SHUT_RDWR);                       // the waiting read or write ends at once
+}
+void net_abort(void)
+{
+    if (!s_now_lock) return;
+    xSemaphoreTake(s_now_lock, portMAX_DELAY);
+    if (s_now) hang_up(s_now);
+    xSemaphoreGive(s_now_lock);
+}
+static void set_now(esp_http_client_handle_t c)
+{
+    xSemaphoreTake(s_now_lock, portMAX_DELAY);
+    s_now = c;
+    xSemaphoreGive(s_now_lock);
+}
 
 static esp_err_t on_http(esp_http_client_event_t *e)
 {
     rx_t *r = e->user_data;
+    if (e->event_id == HTTP_EVENT_ON_CONNECTED) esp_http_client_set_timeout_ms(e->client, r->timeout_ms);
+    if (brain_cancelled()) { hang_up(e->client); return ESP_OK; }
     if (e->event_id == HTTP_EVENT_ON_DATA && e->data_len > 0) {
         if (r->cb && esp_http_client_get_status_code(e->client) == 200) r->cb(e->data, e->data_len);
         else if (r->out && r->out->len < 512 * 1024) buf_add(r->out, e->data, e->data_len);
@@ -93,9 +118,11 @@ static esp_err_t on_http(esp_http_client_event_t *e)
 int net_post(const char *url, const hdr_t *h, int nh, const void *body, size_t len,
              buf_t *out, chunk_cb cb, int timeout_ms)
 {
-    rx_t r = {.out = out, .cb = cb};
+    rx_t r = {.out = out, .cb = cb, .timeout_ms = timeout_ms};
+    if (!s_now_lock) s_now_lock = xSemaphoreCreateMutex();      // only the brain task comes here
+    if (!s_now_lock || brain_cancelled()) return -1;
     esp_http_client_config_t cfg = {
-        .url = url, .method = HTTP_METHOD_POST, .timeout_ms = timeout_ms, .event_handler = on_http,
+        .url = url, .method = HTTP_METHOD_POST, .timeout_ms = 10000, .event_handler = on_http,
         .user_data = &r, .crt_bundle_attach = esp_crt_bundle_attach, .buffer_size = 4096,
         .buffer_size_tx = 2048, .disable_auto_redirect = true,     // never carry keys to another host
     };
@@ -103,9 +130,11 @@ int net_post(const char *url, const hdr_t *h, int nh, const void *body, size_t l
     if (!c) return -1;
     for (int i = 0; i < nh; i++) esp_http_client_set_header(c, h[i].k, h[i].v);
     esp_http_client_set_post_field(c, body, len);
+    set_now(c);
     esp_err_t e = esp_http_client_perform(c);
+    set_now(NULL);
     int st = e == ESP_OK ? esp_http_client_get_status_code(c) : -1;
-    if (e != ESP_OK) ESP_LOGE(TAG, "POST failed: %s", esp_err_to_name(e));
+    if (e != ESP_OK && !brain_cancelled()) ESP_LOGE(TAG, "POST failed: %s", esp_err_to_name(e));
     esp_http_client_cleanup(c);
     return st;
 }

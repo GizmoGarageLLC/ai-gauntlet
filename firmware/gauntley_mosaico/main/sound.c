@@ -2,6 +2,7 @@
 #include <string.h>
 #include "bsp/esp_mosaico.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "g.h"
@@ -82,12 +83,18 @@ int sound_record(int16_t *pcm, int max, bool (*keep_going)(void), bool fresh)
 
 static void play_samples(const int16_t *m, int n)
 {
+    static int64_t s_deaf_until;
     int16_t st[CHUNK * 2];
+    if (esp_timer_get_time() < s_deaf_until) return;
     while (n > 0) {
         int k = n < CHUNK ? n : CHUNK;
         for (int i = 0; i < k; i++) st[2 * i] = st[2 * i + 1] = m[i];
         face_level(loudness(m, k, 9000));
-        esp_codec_dev_write(s_spk, st, k * 4);
+        if (esp_codec_dev_write(s_spk, st, k * 4) != ESP_CODEC_DEV_OK) {   // each failure waits; don't do that for every block
+            ESP_LOGE(TAG, "speaker not taking sound");
+            s_deaf_until = esp_timer_get_time() + 3000000;
+            return;
+        }
         m += k;
         n -= k;
     }

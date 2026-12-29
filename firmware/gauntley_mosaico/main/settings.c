@@ -18,7 +18,13 @@ static const item_t ITEMS[] = {
     {"tz", g_set.tz, sizeof(g_set.tz), "EST5EDT,M3.2.0,M11.1.0", false},
     {"wake", g_set.wake, sizeof(g_set.wake), "gauntley,gontley,gantley,guntley,gaunley,hey gauntley,hey gontley,hey gantley,"
      "hey gaunley,hey gauntlet,hi gauntley,okay gauntley,yo gauntley", false},
+    {"os", g_set.os, sizeof(g_set.os), "windows", false},
 };
+static const struct { const char *key; int *dst, def, min, max; } NUMS[] = {
+    {"volume", &g_set.volume, 90, 0, 100}, {"rotation", &g_set.rotation, 0, 0, 270}, {"spin", &g_set.spin, 1, 0, 1},
+    {"up0", &g_set.up0, 90, 0, 359}, {"turn", &g_set.turn, -1, -1, 1},
+};
+#define M (sizeof(NUMS) / sizeof(NUMS[0]))
 #define N (sizeof(ITEMS) / sizeof(ITEMS[0]))
 
 void settings_load(void)
@@ -32,8 +38,7 @@ void settings_load(void)
         }
     }
     int32_t v;
-    g_set.volume = ok && nvs_get_i32(h, "volume", &v) == ESP_OK ? v : 90;
-    g_set.rotation = ok && nvs_get_i32(h, "rotation", &v) == ESP_OK ? v : 0;
+    for (size_t i = 0; i < M; i++) *NUMS[i].dst = ok && nvs_get_i32(h, NUMS[i].key, &v) == ESP_OK ? v : NUMS[i].def;
     if (ok) nvs_close(h);
 }
 
@@ -50,14 +55,12 @@ bool settings_put(const char *key, const char *value)
     }
     char *end;
     int v = strtol(value, &end, 10);
-    if (end == value || *end) v = -1;            // not a number
-    if (!strcmp(key, "volume") && v >= 0 && v <= 100) {
+    bool number = end != value && !*end;
+    for (size_t i = 0; i < M; i++) {
+        if (strcmp(key, NUMS[i].key) || !number || v < NUMS[i].min || v > NUMS[i].max) continue;
+        if ((!strcmp(key, "rotation") && v % 90) || (!strcmp(key, "turn") && !v)) continue;
         ok = nvs_set_i32(h, key, v) == ESP_OK;
-        g_set.volume = v;
-    }
-    if (!strcmp(key, "rotation") && v >= 0 && v < 360 && v % 90 == 0) {
-        ok = nvs_set_i32(h, key, v) == ESP_OK;
-        g_set.rotation = v;
+        *NUMS[i].dst = v;
     }
     if (ok) ok = nvs_commit(h) == ESP_OK;
     nvs_close(h);
@@ -70,5 +73,5 @@ void settings_print(void)
         printf("  %-10s %s\n", ITEMS[i].key,
                !ITEMS[i].dst[0] ? "(not set)" : ITEMS[i].secret ? "(set)" : ITEMS[i].dst);
     }
-    printf("  volume     %d\n  rotation   %d\n", g_set.volume, g_set.rotation);
+    for (size_t i = 0; i < M; i++) printf("  %-10s %d\n", NUMS[i].key, *NUMS[i].dst);
 }

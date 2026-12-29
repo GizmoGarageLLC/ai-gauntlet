@@ -39,7 +39,11 @@ const uint8_t *hid_usb_full(void) { return FULL; }
 const uint8_t *hid_usb_high(void) { return HIGH; }
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t itf) { return REPORTS; }
 uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t id, hid_report_type_t t, uint8_t *b, uint16_t n) { return 0; }
-void tud_hid_set_report_cb(uint8_t itf, uint8_t id, hid_report_type_t t, uint8_t const *b, uint16_t n) {}
+static volatile uint8_t s_usb_leds, s_bt_leds;             // what the computer says about Caps Lock and friends
+void tud_hid_set_report_cb(uint8_t itf, uint8_t id, hid_report_type_t t, uint8_t const *b, uint16_t n)
+{
+    if (t == HID_REPORT_TYPE_OUTPUT && id == HID_KEYS && n) s_usb_leds = b[0];
+}
 
 // ---------- Bluetooth
 void ble_store_config_init(void);
@@ -141,6 +145,7 @@ static int gap(struct ble_gap_event *e, void *arg)
 static void on_hidd(void *arg, esp_event_base_t b, int32_t id, void *data)
 {
     esp_hidd_event_data_t *d = data;
+    if (id == ESP_HIDD_OUTPUT_EVENT && d->output.report_id == HID_KEYS && d->output.length) s_bt_leds = d->output.data[0];
     if (id == ESP_HIDD_PROTOCOL_MODE_EVENT) s_boot_mode = d->protocol_mode.protocol_mode == ESP_HID_PROTOCOL_MODE_BOOT;
 }
 
@@ -258,6 +263,12 @@ static volatile hid_link_t s_link = LINK_AUTO;
 void hid_use(hid_link_t l) { s_link = l; }
 bool hid_usb_ready(void) { return tud_mounted() && !tud_suspended(); }
 bool hid_bt_ready(void) { return s_dev && s_conn != BLE_HS_CONN_HANDLE_NONE && s_secure && !s_boot_mode; }
+
+bool hid_caps_lock(void)
+{
+    bool bt = s_link == LINK_BT || (s_link == LINK_AUTO && hid_bt_ready());
+    return (bt ? s_bt_leds : s_usb_leds) & KEYBOARD_LED_CAPSLOCK;
+}
 
 bool hid_send(uint8_t id, const void *data, size_t n)
 {

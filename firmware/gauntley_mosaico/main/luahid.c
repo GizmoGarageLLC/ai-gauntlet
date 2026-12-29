@@ -101,21 +101,31 @@ static int l_press(lua_State *l) { return key_event(l, true, true); }
 static int l_kdown(lua_State *l) { return key_event(l, true, false); }
 static int l_kup(lua_State *l) { return key_event(l, false, true); }
 
-static int l_type(lua_State *l)               // US layout; returns how many characters it couldn't type
+static int type(lua_State *l, const char *s, int gap, int press)   // US layout; returns how many characters it couldn't type
 {
-    const char *s = luaL_checkstring(l, 1);
-    int gap = luaL_optinteger(l, 2, 12), missed = 0;
+    int missed = 0;
     for (const uint8_t *p = (const uint8_t *)s; *p; p++) {
         if (*p == '\r') continue;
         if (*p > 127 || !ASCII[*p][1]) { if ((*p & 0xC0) != 0x80) missed++; continue; }
         uint8_t m = ASCII[*p][0] ? 2 : 0, k = ASCII[*p][1];
+        if (isalpha(*p) && hid_caps_lock()) m ^= 2;           // the computer has Caps Lock on
         hold(l, m, k, true);
-        script_pause(l, 6);
+        script_pause(l, press);
         hold(l, m, k, false);
         script_pause(l, gap < 0 ? 0 : gap > 1000 ? 1000 : gap);
     }
-    lua_pushinteger(l, missed);
-    return 1;
+    return missed;
+}
+static int l_type(lua_State *l) { lua_pushinteger(l, type(l, luaL_checkstring(l, 1), luaL_optinteger(l, 2, 12), 6)); return 1; }
+void luahid_type(lua_State *l, const char *s) { type(l, s, 1, 1); }
+void luahid_press(lua_State *l, const char *keys)
+{
+    uint8_t m, k;
+    uint16_t c;
+    chord(l, keys, &m, &k, &c);
+    hold(l, m, k, true);
+    script_pause(l, 40);
+    hold(l, m, k, false);
 }
 
 static void mouse(lua_State *l, int x, int y, int wheel) { int8_t r[5] = {s_btn, x, y, wheel, 0}; send(l, HID_MOUSE, r, 5); }
@@ -199,9 +209,9 @@ static int l_led(lua_State *l)
 }
 static int l_gyro(lua_State *l)
 {
-    float x = 0, y = 0, z = 0;
-    if (bsp_imu_get_gyro(&x, &y, &z) != ESP_OK) return luaL_error(l, "gyro not answering");
-    lua_pushnumber(l, x); lua_pushnumber(l, y); lua_pushnumber(l, z);
+    float w[3];
+    if (!motion_read(NULL, w)) return luaL_error(l, "gyro not answering");
+    for (int i = 0; i < 3; i++) lua_pushnumber(l, w[i]);
     return 3;
 }
 static int l_magnet(lua_State *l)

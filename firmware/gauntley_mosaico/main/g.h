@@ -12,7 +12,9 @@ typedef struct {
     char ask_url[160];
     char tz[48];
     char wake[240];                     // phrases to listen for, separated by commas; empty = off
+    char os[8];                         // computer he types on: windows, mac or linux
     int volume, rotation;               // 0-100, 0/90/180/270
+    int spin, up0, turn;                // picture follows the hand; sensor angle of "up" and direction (motion.c)
 } settings_t;
 extern settings_t g_set;
 void settings_load(void);
@@ -37,6 +39,8 @@ void face_script_push(const uint16_t *fb);  // copy the script's canvas to what 
 void face_notice(const char *big, const char *small, int ms);   // text over everything, e.g. a pairing code
 esp_err_t face_brightness(int pct);
 int face_fps(void);
+void face_rotate(int degrees);
+int face_rotation(void);
 
 // ---------- sound (16 kHz mono in and out)
 #define RATE 16000
@@ -59,7 +63,8 @@ const char *net_ip(void);
 typedef struct { const char *k, *v; } hdr_t;
 typedef void (*chunk_cb)(const uint8_t *d, size_t n);
 int net_post(const char *url, const hdr_t *h, int nh, const void *body, size_t len,
-             buf_t *out, chunk_cb cb, int timeout_ms);  // HTTP status or -1
+             buf_t *out, chunk_cb cb, int timeout_ms);  // HTTP status or -1; gives up when brain_cancelled()
+void net_abort(void);                                  // ends the net_post() in progress
 
 // ---------- identity (signs a short-lived token for each request to n8n)
 esp_err_t jwt_start(bool new_key);
@@ -69,12 +74,13 @@ void jwt_print_public(void);
 // ---------- cloud
 char *cloud_hear(const int16_t *pcm, int samples);      // ElevenLabs speech-to-text (malloc'd)
 bool cloud_say(const char *text);                       // ElevenLabs text-to-speech
-char *cloud_ask(const char *heard, const char *note, const uint8_t *jpg, size_t jpg_len); // n8n
+char *cloud_ask(const char *heard, const char *note, const uint8_t *img, size_t img_len, bool screen); // n8n; screen: not the camera
 const char *cloud_error(void);
 
 // ---------- Lua scripts (Gauntley's hands)
 esp_err_t script_start(bool safe_mode);
 void script_run(const char *lua, bool save);            // replaces the running script
+void script_once(const char *lua);                      // runs it beside the running script, which keeps going
 void script_stop(bool forget);
 const char *script_status(void);                        // "none" / "running" / "error: ..."
 bool script_wants_button(void);
@@ -98,6 +104,8 @@ void hid_start(void);
 void hid_use(hid_link_t l);
 bool hid_usb_ready(void);
 bool hid_bt_ready(void);
+bool hid_caps_lock(void);
+void pc_close(void);
 bool hid_send(uint8_t report, const void *data, size_t n);
 void hid_release_all(void);
 esp_err_t hid_bt_start(void);
@@ -107,6 +115,16 @@ int hid_bt_scan(bt_seen_t *out, int max, bool begin);
 const char *hid_describe(void);
 const uint8_t *hid_usb_full(void);
 const uint8_t *hid_usb_high(void);
+
+// ---------- motion sensor
+esp_err_t motion_start(void);
+bool motion_read(float accel_g[3], float turn_dps[3]);  // either may be NULL
+void motion_tilt(float *x, float *y);                   // which way is down in the picture
+void motion_ignore(int ms);
+bool motion_learning(void);
+void motion_cancel(void);
+void motion_describe(char *out, size_t cap);
+void motion_status(void);
 
 // ---------- wake word (runs on the device)
 #define WAKE_KEEP (RATE * 3 / 2)
@@ -122,7 +140,9 @@ void brain_wake(void);                                  // the wake word was hea
 void brain_cancel(void);                                // drop queued work and the answer being waited for
 void brain_say(const char *text);                       // queue speech
 void brain_ask(const char *text, bool with_photo);      // queue a question
+void brain_ask_screen(const char *text, uint8_t *img, size_t n);   // takes over img
 bool brain_busy(void);
+bool brain_cancelled(void);
 void console_start(void);
 void console_ready(void);
 void console_map_crash(void);

@@ -51,6 +51,10 @@ void face_notice(const char *big, const char *small, int ms)
     s_notice_until = esp_timer_get_time() + ms * 1000LL;
 }
 
+static volatile int s_turn_want, s_turn;
+void face_rotate(int d) { s_turn_want = d; }
+int face_rotation(void) { return s_turn; }
+
 static bool IRAM_ATTR on_done(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *e, void *ctx)
 {
     BaseType_t w = pdFALSE;
@@ -129,8 +133,9 @@ static void eye_step(bool all)
     static float gx, gy;
     static int skip;
     if (++skip % 4 == 0) {
-        float x = 0, y = 0, z = 0;
-        if (bsp_imu_get_accel(&x, &y, &z) == ESP_OK) {
+        float x = 0, y = 0;
+        if (motion_read(NULL, NULL)) {
+            motion_tilt(&x, &y);
             gx += (x - gx) * 0.3f;
             gy += (y - gy) * 0.3f;
         }
@@ -140,7 +145,7 @@ static void eye_step(bool all)
     slant += (want_slant - slant) * 0.3f;
     zoom += (want_zoom - zoom) * 0.3f;
     // A blink brings both lids together a little below the middle. Tilting the hand rolls the eye slightly.
-    eye_t e = {.lx = fmaxf(-1, fminf(1, lx + gx * 0.2f)), .ly = fmaxf(-1, fminf(1, ly + gy * 0.2f)),
+    eye_t e = {.lx = fmaxf(-1, fminf(1, lx + gx * 0.2f)), .ly = fmaxf(-1, fminf(1, ly + gy * 0.1f)),
                .top = (lid + 0.12f) * open - 0.12f, .bot = (bot - 0.12f) * open + 0.12f, .slant = slant * open,
                .t = fmodf(now / 1000.0f, 6283.0f), .level = s_level / 100.0f, .glow = glow, .zoom = zoom,
                .rgb = s_rgb, .mode = (eye_mode_t)st};
@@ -159,6 +164,12 @@ static void face_task(void *arg)
         static view_t shown = VIEW_EYE;
         static bool first = true;
         bool draw = true;
+        if (s_turn_want != s_turn) {                           // snaps round between two pictures
+            int d = s_turn_want;
+            if (bsp_display_set_rotation((bsp_display_rotation_t)d) == ESP_OK) s_turn = d;
+            else s_turn_want = s_turn;
+            s_script_dirty = true;
+        }
         if (v == (view_t)VIEW_NOTICE) {
             memset(s_work, 0, FB_BYTES);
             text(s_work, 190, s_big, strlen(s_big) > 7 ? 6 : 8, 0x2F85);
@@ -213,6 +224,7 @@ esp_err_t face_start(void)
     if (!s_wire || !s_script || !s_work || !s_metal || !s_done || !s_lock) return ESP_ERR_NO_MEM;
     eye_make_metal(s_metal);
     bsp_display_config_t cfg = BSP_DISPLAY_DEFAULT_CONFIG();
+    s_turn = s_turn_want = g_set.rotation;
     cfg.rotation = (bsp_display_rotation_t)g_set.rotation;
     esp_err_t e = bsp_display_new(&cfg, &s_panel);
     if (e != ESP_OK) return e;
