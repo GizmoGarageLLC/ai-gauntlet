@@ -3,3 +3,7 @@ __pycache__/
 # firmware secrets (never commit)
 firmware/gauntlet_main/main/secrets.h
 firmware/pc_dongle/pc_dongle/config.h
+firmware/gauntley_mosaico/build/
+firmware/gauntley_mosaico/managed_components/
+firmware/gauntley_mosaico/sdkconfig
+firmware/gauntley_mosaico/sdkconfig.old
