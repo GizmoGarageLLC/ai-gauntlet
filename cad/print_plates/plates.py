@@ -54,8 +54,14 @@ PLATES={
  "plate4_dark_rings_and_links":RINGS_AND_LINKS,
  "plate3_gold_accents":[("pod_backplate","up"),("pod_tail_cap","-X"),("bay_cap","-X"),("wrist_link","flip")]+
    [(f"{f}_yoke","flip") for f in ("index","middle","ring","pinky")],
+ # ESP-Mosaico hand top (replaces hand_shell + pod_backplate)
+ "plate6_dark_mosaico_hand_shell":[("hand_shell_mosaico","up")],
+ "plate7_gold_mosaico_backplate":[("pod_backplate_mosaico","flip")],
 }
+ONLY=sys.argv[1:]  # optional plate names; default = all plates
+assert all(n in PLATES for n in ONLY), f"unknown plate in {ONLY}"
 for pn,spec in PLATES.items():
+    if ONLY and pn not in ONLY: continue
     placed=pack([(n,prep(n,o)) for n,o in spec])
     sc=trimesh.Scene()
     for n,m in placed: sc.add_geometry(m,node_name=n,geom_name=n)

@@ -82,6 +82,20 @@ Each part has a `.step`, a `.stl` and a `.3mf`. All dimensions are parametric in
 
 Suggested settings: 4 walls, 25 % gyroid, 0.2 mm layers (0.12–0.16 for the hand shell).
 
+### Variant: ESP-Mosaico hand top
+For Espressif's square, cased **ESP-Mosaico** (ESP32-S31, about 1.8" square) instead of the round Waveshare display. Print these two parts in place of `hand_shell` and `pod_backplate`; everything else is unchanged. Parameters are in `cad/mosaico_lib.py`, and the full assembly is `cad/gauntlet_assembly_mosaico.step`.
+
+| Part | Plate | Orientation / supports |
+|---|---|---|
+| `hand_shell_mosaico` | `plate6_dark_mosaico_hand_shell` | Screen opening up, tree supports under the curved plate and the side openings. |
+| `pod_backplate_mosaico` | `plate7_gold_mosaico_backplate` | Solid square on the bed; small supports under the rim. |
+
+- With your fingers pointing away from you, **USB-C, POWER and BOOT face right**, the **AI button and speaker face left**, and the two GPIO headers face the fingers (H1) and the wrist (H2). Both GPIO sides are open.
+- **Camera module:** it only works in H2, and at the wrist it hits the wrist link. To use it, fit the device turned 180°: the camera then sits over the fingers and USB-C faces left. The frame is symmetric, so no reprint is needed. Jumper leads fit on both sides either way.
+- The device rests on one solid square, held by 4 × M2 × 6 screws. The pockets in the square clear the device's own screw heads. If it rattles, raise `SQUARE_EXTRA_H`; if the backplate won't close, lower it.
+- The AI button and built-in speaker replace the separate push-to-talk button, LED and 20 mm speaker, so this top has no holes for them.
+- **Firmware:** `gauntlet_main` targets the Waveshare board and will not run on the Mosaico without a port.
+
 ### Fit it to your arm
 Edit the top of `cad/gauntlet_lib.py`:
 
