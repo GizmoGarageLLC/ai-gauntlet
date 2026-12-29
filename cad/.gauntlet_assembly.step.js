@@ -28,7 +28,7 @@ const DATA = {
   "pivotA": [
     -17.0,
     0.0,
-    37.2641
+    38.7641
   ],
   "pivotB": [
     3.5,
@@ -37,7 +37,7 @@ const DATA = {
   ],
   "hingeOrigin": [
     -200.0,
-    -55.5124,
+    -57.0124,
     0.0
   ],
   "hingeAxis": [

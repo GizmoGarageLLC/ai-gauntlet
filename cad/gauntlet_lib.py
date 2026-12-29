@@ -70,7 +70,8 @@ WRIST_CIRC_IN = 8.0
 FOREARM_CIRC_IN = 13.0
 WRIST_ASPECT = 1.40         # wrist width / wrist depth
 FOREARM_ASPECT = 1.25       # forearm width / forearm depth
-COMFORT_CLEARANCE = 3.0     # radial air gap between skin and shell
+COMFORT_CLEARANCE = 4.5     # radial air gap between skin and shell (3.0 -> 4.5 on 2026-12-24: fit was
+                            # snug). +1 mm here = +6.3 mm (1/4 in) of inside circumference, all round
 # Side-to-side tightening at the elbow end (mm per side), tapering to 0 at the wrist.
 # Top-to-bottom is left alone. Raise it if the forearm end still has side play.
 FOREARM_SIDE_TRIM = 14.0
@@ -200,6 +201,16 @@ BAY_X = (BANK_POCKET_FRONT_X + 7.0, POD_NOSE_X - 2.5)
 BAY_HALF_W = 12.0
 BAY_DEPTH = 11.5            # floor -> lid seat
 BAY_LEDGE = 2.0             # end shelves the lid rests on
+CABLE_EXIT = (7.0, 16.0)    # nose cable slot (width x height), upright and centred on the nose face
+CABLE_TRENCH_L = 15.0       # trench in the dock floor: takes the cable from the pinky-side channel,
+                            # under the dongle's front end, to the slot
+# Pod planform: the straight sides end at this corner, where the pod starts to slope in to the nose
+POD_TAPER_X = POD_NOSE_X - 81.0
+POD_TAPER_HALF_W = 17.5     # half width at POD_NOSE_X - 35
+POD_PLAN_R = 6.0            # rounding of the planform corners
+# Side window for the bank's button, set just behind that corner
+WINDOW_L, WINDOW_H = 40.0, 12.0
+WINDOW_EDGE_GAP = 1.5       # window's front end <-> start of the slope
 DONGLE = (58.6, 20.0, 10.3) # envelope covering both sticks
 
 # Wrist pivots
@@ -209,6 +220,10 @@ LUG_R = 5.0
 LUG_GAP = 0.4
 FIXED_LUG_Y = (LINK_INNER_HALF + LUG_T + LUG_GAP, LINK_INNER_HALF + 2 * LUG_T + LUG_GAP)
 LINK_LUG_Y = (LINK_INNER_HALF, LINK_INNER_HALF + LUG_T)
+LINK_BRIDGE_Z = 16.0        # underside of the link's raised crossbar above the pivot line (the USB-C cable
+                            # passes under it)
+LINK_BRIDGE_T = 3.5
+LINK_RELIEF_Z = 2.8         # side bars reach this far below the pivot line between the lugs
 PIVOT_A = (WRIST_END_X - 2.0, WRIST_OUT[1] + 4.5)    # bracer pivot (x, z); 4.5 keeps the link ends clear of the shell crown
 
 # ---------------------------------------------------------------------------
@@ -495,10 +510,10 @@ def _half_shell(owner: str):
 
 def _pod_outer():
     """Streamlined dorsal pod: tapered planform, swept side profile, crowned top."""
-    plan = _planform_prism([(POD_REAR_X, -POD_HALF_W), (POD_NOSE_X - 81.0, -POD_HALF_W), (POD_NOSE_X - 35.0, -17.5),
-                            (POD_NOSE_X, -14.0), (POD_NOSE_X, 14.0), (POD_NOSE_X - 35.0, 17.5),
-                            (POD_NOSE_X - 81.0, POD_HALF_W), (POD_REAR_X, POD_HALF_W)],
-                           6.0, z0=0.0, h=pod_top_z() + 5.0)
+    plan = _planform_prism([(POD_REAR_X, -POD_HALF_W), (POD_TAPER_X, -POD_HALF_W), (POD_NOSE_X - 35.0, -POD_TAPER_HALF_W),
+                            (POD_NOSE_X, -14.0), (POD_NOSE_X, 14.0), (POD_NOSE_X - 35.0, POD_TAPER_HALF_W),
+                            (POD_TAPER_X, POD_HALF_W), (POD_REAR_X, POD_HALF_W)],
+                           POD_PLAN_R, z0=0.0, h=pod_top_z() + 5.0)
     top, nose = pod_top_z(), pod_nose_z()
     shoulder_x = BANK_POCKET_FRONT_X + 3.0   # the roof stays full height over the whole bank
     side_pts = [(POD_REAR_X, 0.0), (POD_REAR_X, top - 9.0), (POD_REAR_X + 9.0, top),
@@ -509,6 +524,13 @@ def _pod_outer():
     return plan & side & crown
 
 
+def window_front_x() -> float:
+    """Front end of the bank-button window: WINDOW_EDGE_GAP behind where the slope starts."""
+    turn = math.atan2(POD_HALF_W - POD_TAPER_HALF_W, (POD_NOSE_X - 35.0) - POD_TAPER_X)
+    flat_end = POD_TAPER_X - POD_PLAN_R * math.tan(turn / 2)   # where the corner rounding begins
+    return flat_end - WINDOW_EDGE_GAP
+
+
 def bank_floor_z() -> float:
     xs = [POD_REAR_X + CAP_T + i * (BANK_POCKET_FRONT_X - POD_REAR_X - CAP_T) / 8 for i in range(9)]
     return max(outer_z_at(x, 0) for x in xs) + 2.0
@@ -516,6 +538,11 @@ def bank_floor_z() -> float:
 
 def bay_floor_z() -> float:
     return max(outer_z_at(BAY_X[0], 0), outer_z_at(BAY_X[1], 0)) + 1.5
+
+
+def cable_exit_z() -> float:
+    """Height of the cable slot's centre: the middle of the nose face."""
+    return (outer_z_at(POD_NOSE_X, 0) + pod_nose_z()) / 2
 
 
 def _crown_sag(y: float) -> float:
@@ -557,14 +584,21 @@ def _dorsal_pod():
     # snap grooves for the lid
     for s in (-1, 1):
         body -= Pos(cx, s * BAY_HALF_W, seat + 1.4) * Rot(0, 90, 0) * Cylinder(0.75, 12.0)
-    # cable exit through the nose toward the wrist (pinky-side channel beside the dongle)
-    body -= Pos(POD_NOSE_X - 2.0, BAY_HALF_W - 3.0, bf + 5.0) * Box(12.0, 6.0, 8.0)
+    # cable exit: upright slot in the middle of the nose face
+    ew, eh = CABLE_EXIT
+    ez = cable_exit_z()
+    body -= Pos(POD_NOSE_X - 2.0, 0, ez) * Box(12.0, ew, eh)
+    # floor trench from the pinky-side channel to the slot, passing under the dongle
+    tx1, tz0 = BAY_X[1] - BAY_LEDGE, ez - eh / 2
+    body -= Pos(tx1 - CABLE_TRENCH_L / 2, (BAY_HALF_W - ew / 2) / 2, (tz0 + bf + 1.0) / 2) * Box(
+        CABLE_TRENCH_L, BAY_HALF_W + ew / 2, bf + 1.0 - tz0)
     # side window (pinky side) for the bank's button / indicator
     wz = floor + 14.0
-    wx = POD_NOSE_X - 115.0
-    win = Pos(wx, POD_HALF_W, wz) * Box(28.0, 30.0, 12.0)
-    for dx in (-14.0, 14.0):
-        win += Pos(wx + dx, POD_HALF_W, wz) * Rot(90, 0, 0) * Cylinder(6.0, 30.0)
+    wx = window_front_x() - WINDOW_L / 2
+    straight = WINDOW_L - WINDOW_H
+    win = Pos(wx, POD_HALF_W, wz) * Box(straight, 30.0, WINDOW_H)
+    for dx in (-straight / 2, straight / 2):
+        win += Pos(wx + dx, POD_HALF_W, wz) * Rot(90, 0, 0) * Cylinder(WINDOW_H / 2, 30.0)
     body -= win
     # tail-cap screw pilots (M3 self-tapping, along X)
     for s in (-1, 1):
@@ -645,19 +679,32 @@ def make_bracer_bottom():
 # Wrist link (LOCAL frame: pivot A at origin, pivot B at (+LINK_LEN, 0, 0))
 # ---------------------------------------------------------------------------
 def make_wrist_link():
+    """Two side bars joined by a raised crossbar (an arch), so the USB-C cable runs underneath
+    and doesn't jam against the link as the wrist bends. The arch's legs flare at 45 deg or
+    steeper, so it prints upside down (crossbar on the bed). The crossbar sits toward the pod
+    so the jewel setting has room to tip back under it when the hand bends up."""
     L = LINK_LEN
+    k = LUG_R * math.sqrt(0.5)                    # 45 deg tangent point on the bracer-end lug
+    z_neck = LINK_BRIDGE_Z - 2.0                  # legs are straight above this
+    xa = 3.0                                      # crossbar edges: pod side, hand side
+    xb = (L - 2.0) - (z_neck - 4.5)               # 45 deg from the top of the hand-end lug
+    z_top = LINK_BRIDGE_Z + LINK_BRIDGE_T
     link = None
     for s in (-1, 1):
         y0, y1 = sorted((s * LINK_LUG_Y[0], s * LINK_LUG_Y[1]))
         t, yc = y1 - y0, (y0 + y1) / 2
-        bar = Pos(L / 2, yc, 0) * Box(L, t, 2 * LUG_R)
+        # underside relieved between the lugs so it clears the bracer when the hand bends down
+        bar = Pos(L / 2, yc, (LUG_R - LINK_RELIEF_Z) / 2) * Box(L, t, LUG_R + LINK_RELIEF_Z)
         bar += Pos(0, yc, 0) * Rot(90, 0, 0) * Cylinder(LUG_R, t)
         bar += Pos(L, yc, 0) * Rot(90, 0, 0) * Cylinder(LUG_R, t)
+        leg = Polygon((-k, k), (xa, z_neck), (xa, z_top), (xb, z_top), (xb, z_neck), (L - 2.0, 4.5),
+                      (L, 0), (0, 0), align=None)
+        bar += Pos(0, yc, 0) * extrude(Plane.XZ * leg, amount=t / 2, both=True)
         for px in (0, L):
             bar -= Pos(px, yc, 0) * Rot(90, 0, 0) * Cylinder(M3_CLEAR / 2, t + 2)
         link = bar if link is None else link + bar
-    bridge_len = max(L - 2 * LUG_R - 2.0, 6.0)
-    bridge = Pos(L / 2, 0, LUG_R - 1.5) * Box(bridge_len, 2 * LINK_LUG_Y[0] + 1.0, 3.0)
+    bridge = Pos((xa + xb) / 2, 0, LINK_BRIDGE_Z + LINK_BRIDGE_T / 2) * Box(
+        xb - xa, 2 * LINK_LUG_Y[0] + 1.0, LINK_BRIDGE_T)
     link += bridge
     return link
 

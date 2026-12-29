@@ -52,6 +52,7 @@ PLATES={
  "plate1b_dark_bracer_bottom":[("bracer_bottom","end")],
  "plate2_dark_hand_and_fingers":[("hand_shell","up")]+RINGS_AND_LINKS,
  "plate4_dark_rings_and_links":RINGS_AND_LINKS,
+ "plate5_gold_link_and_tail_cap":[("pod_tail_cap","-X"),("wrist_link","flip")],
  "plate3_gold_accents":[("pod_backplate","up"),("pod_tail_cap","-X"),("bay_cap","-X"),("wrist_link","flip")]+
    [(f"{f}_yoke","flip") for f in ("index","middle","ring","pinky")],
  # ESP-Mosaico hand top (replaces hand_shell + pod_backplate)

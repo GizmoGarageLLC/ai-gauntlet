@@ -75,7 +75,7 @@ Each part has a `.step`, a `.stl` and a `.3mf`. All dimensions are parametric in
 
 | `hand_shell` | PETG/ASA | Jewel facing up, organic/tree supports under the curved plate. 0.12–0.16 mm layers give the bezel facets a clean finish. |
 | `pod_backplate` | PETG | Fingers up, supports under the curve. |
-| `wrist_link` | PETG | Lay it on a flat side bar. |
+| `wrist_link` | PETG | Upside down, raised crossbar on the bed (as on the print plates). The arch is self-supporting; add small supports under the hand-end lugs if they sag. |
 | `<index/middle/ring/pinky>_yoke` (4 parts) | PETG | Flat side down, no supports. |
 | `<index/middle/ring/pinky>_ring` (4 parts) | PETG | Stand the ring on its front face with the two hinge ears pointing up; no supports. |
 | `<index/middle/ring/pinky>_link` (4 parts) | PETG | Lay it on its flat side so the pin holes are vertical; no supports. |
@@ -104,7 +104,10 @@ WRIST_WIDTH_IN = 2.5     # inches, side to side across the wrist where the brace
 FOREARM_WIDTH_IN = 3.7   # inches, across the widest part of the forearm (elbow end)
 HAND_R = 85.0          # curvature across the back of your hand
 BRACER_LENGTH = 185.0
+COMFORT_CLEARANCE = 4.5  # gap all round; +1 mm = +6.3 mm (1/4") of inside circumference
 ```
+
+`WRIST_CIRC_IN` / `FOREARM_CIRC_IN` (tape measurements) override the widths. If the fit is only a little tight or loose, change `COMFORT_CLEARANCE`.
 
 Then regenerate (from the `cad/` folder, using a Python env that has build123d and the CAD skill's `cadpy`):
 
@@ -135,8 +138,8 @@ Print the cheap `wrist_link` and one finger yoke first and test-fit the `hand_sh
 ## 3. Assembly
 
 1. **Forearm.** Lay `bracer_top` onto `bracer_bottom` so their knuckles alternate. Slide the 3 mm rod through the hinge on the thumb side and glue or cap the ends. To close it, swing the top shell down: the three snap tongues on the pinky side click into their catches. To open it, pull each tongue's bottom tab outward.
-2. **Power bank.** Remove the `pod_tail_cap` and slide the P50 into the pod from the elbow end, **ports first** (toward the wrist). Screw the cap back on with 2 × M3 × 10. The side window gives access to the bank's button.
-3. **Dongle dock.** Lay the USB-C cable from the bank's port along the pinky-side channel of the dock and out through the nose toward the hand. Drop the PC dongle into the dock beside it, then snap the `bay_cap` on. To remove the cap, lever it up at the slot in its front end.
+2. **Power bank.** Remove the `pod_tail_cap` and slide the P50 into the pod from the elbow end, **ports first** (toward the wrist). Screw the cap back on with 2 × M3 × 10. The side window gives access to the bank's button; it starts 1.5 mm behind the point where the pod slopes in (`WINDOW_EDGE_GAP`).
+3. **Dongle dock.** Lay the USB-C cable from the bank's port along the pinky-side channel of the dock and across the floor trench (under the dongle) and out through the upright 7 × 16 mm slot in the middle of the nose (`CABLE_EXIT`), then **under** the wrist link's raised crossbar to the hand. Drop the PC dongle into the dock beside it, then snap the `bay_cap` on. To remove the cap, lever it up at the slot in its front end.
 4. **Wrist link.** Bolt `wrist_link` between the bracer lugs and the hand-shell lugs with 4 × M3 × 16 and nyloc nuts. Snug them, but leave them free to pivot. The pod is set back from the wrist end (`POD_SETBACK`, 12 mm), so a nut driver can reach the bracer-end nuts.
 5. **Jewel.** Drop the cased display face-first into the setting (it's sized for the 51 mm case, 0.4 mm clearance all round) so the glass rests on the bezel lip. Turn it so that the **PWR / microSD / BOOT side faces the fingers** and **USB-C faces the wrist**; the setting has matching openings:
    - two 6 mm button holes at ±34° with the wall thinned to 1.2 mm around them, so a fingertip or nail reaches the PWR and BOOT buttons;
