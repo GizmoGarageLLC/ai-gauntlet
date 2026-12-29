@@ -53,25 +53,28 @@ void eye_make_metal(uint16_t *metal)
         float nx = au > av ? (u > 0 ? 1 : -1) : 0, ny = au > av ? 0 : (v > 0 ? 1 : -1);   // which side of the frame
         float wear = 14 * (smooth(x / 38.0f, y / 38.0f) - 0.5f) + 7 * (noise(x, y / 5) - 0.5f);
         if (smooth(x / 9.0f + 50, y / 9.0f) > 0.87f) wear -= 20;               // chips
-        float g, blue = 4;
+        float g;
         if (q < SOCKET) {
-            g = 92 - v * 0.12f + wear;
+            g = 98 - v * 0.03f + wear;
         } else if (q < SOCKET + 7) {
             g = 30 + 34 * ny + 12 * nx;                                        // inner lip, lit from above
         } else if (q < 236) {
             g = 116 - 24 * ny - 10 * nx + wear;
-            if (q < SOCKET + 10 || q > 233) g += 26;
             float sx = au - 214, sy = av - 214, sr = sqrtf(sx * sx + sy * sy);
             if (sr < 10) g = sr > 8 ? 28 : fabsf(u * v > 0 ? sx - sy : sx + sy) < 2.2f ? 30 : 138 - 3 * sy;   // screws
             else if (fabsf(au - av) < 1.2f) g = 40;                            // mitred corners
             else if (au < 2.5f) g = 22;                                        // seams
-            else if (au < 9 && av > 204 && av < 222) { g = 74; blue = 46; }
+            else if (au < 9 && av > 204 && av < 222) g = 74;
             else if (av < 1.5f) g = 30;
         } else {
             g = 16;
         }
-        g = 0.27f * g + (g > 124 ? 0.9f * (g - 124) : 0);                      // black metal; only edges catch light
-        metal[y * N + x] = rgb565(g, g + 1, g + blue * 0.5f);
+        // Off-black metal. The screen glows, so a level of 32 already reads as grey: surfaces stay at 16, chips and
+        // recesses go darker, thin edges and screws lighter. Equal steps of 8 keep it neutral in RGB565.
+        bool edge = (q >= SOCKET + 7 && q < SOCKET + 9) || (q > 234 && q < 236);
+        bool screw = q > SOCKET + 9 && q < 234 && hypotf(au - 214, av - 214) < 8 && g > 100;
+        int k = edge ? (ny < 0 ? 6 : 4) : screw ? 4 : g > 143 ? 3 : g > 78 ? 2 : g > 45 ? 1 : 0;
+        metal[y * N + x] = rgb565(k * 8, k * 8, k * 8);
     }
 }
 
@@ -124,8 +127,8 @@ void eye_draw(uint16_t *wire, const uint16_t *metal, const eye_t *e, bool all)
             int a = top[x] - y, b = y - bot[x], ex = x - cx;
             if (a > 0 || b > 0) {                                              // metal lids with a lit edge
                 int d = a > 0 ? a : b;
-                if (d < 4) p[x] = rgb565(4, 5, 6);
-                else if (d < 9) p[x] = a > 0 ? rgb565(78, 81, 85) : rgb565(64, 67, 71);
+                if (d < 4) p[x] = 0;
+                else if (d < 9) p[x] = a > 0 ? rgb565(56, 56, 56) : rgb565(40, 40, 40);
                 else p[x] = m[x];
                 continue;
             }
